@@ -1,6 +1,6 @@
 import type { Claim, ClaimsFilter, ClaimsService } from '../modules/claims';
 
-const MOCK_CLAIMS: Claim[] = [
+export const MOCK_CLAIMS: Claim[] = [
   { id: 'BAG-101', title: 'Чемодан не выдан после прилёта', status: 'new' },
   {
     id: 'BAG-102',
