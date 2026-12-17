@@ -1,0 +1,26 @@
+.badge {
+  --dot-color: var(--color-text-muted);
+
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.badge::before {
+  content: '';
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--dot-color);
+}
+
+.badge[data-status='new'] {
+  --dot-color: var(--status-new);
+}
+
+.badge[data-status='in_progress'] {
+  --dot-color: var(--status-in-progress);
+}
