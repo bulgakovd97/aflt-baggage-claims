@@ -7,7 +7,7 @@ import { ClaimsPage } from './claims-page';
 import {
   createMockClaimsService,
   MOCK_CLAIMS,
-} from '../../../../mocks/mock-claim-service';
+} from '../../../../mocks/mock-claims-service';
 
 const NO_DELAY: Record<ClaimsFilter, number> = {
   all: 0,

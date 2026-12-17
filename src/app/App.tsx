@@ -1,7 +1,7 @@
 import {
   createMockClaimsService,
   readMockScenario,
-} from '../mocks/mock-claim-service';
+} from '../mocks/mock-claims-service';
 import { ClaimsPage } from '../modules/claims';
 
 const claimsService = createMockClaimsService({
