@@ -1,73 +1,91 @@
-# React + TypeScript + Vite
+# Очередь обращений по багажу
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Тестовое задание: страница очереди обращений с фильтром по статусу, деталями обращения и имитацией сервиса списка. Данные вымышлены.
 
-Currently, two official plugins are available:
+Стек: React 19, TypeScript (strict), Vite, Vitest + React Testing Library + user-event, Playwright, CSS Modules.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Установка и запуск
 
-## React Compiler
+Нужен Node.js 20.19+ (см. `.nvmrc`).
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-]);
+```bash
+npm ci
+npm run dev        # http://localhost:5173
+npm test           # автотесты (Vitest + RTL)
+npx playwright install chromium  # один раз, для e2e
+npm run e2e        # e2e (Playwright), сам поднимает dev-сервер
+npm run typecheck  # проверка типов
+npm run lint       # ESLint
+npm run format     # Prettier
+npm run build      # production-сборка
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+## Как проверить вручную
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x';
-import reactDom from 'eslint-plugin-react-dom';
+| Что             | Как                                                                                                                                                                   |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Обычный список  | `http://localhost:5173/`                                                                                                                                              |
+| Гонка ответов   | Нажмите «Новые» (ответ через 800 мс) и сразу «В работе» (100 мс). Итог: BAG-102 и BAG-103, опоздавший ответ «Новые» отброшен                                          |
+| Пустая выдача   | `http://localhost:5173/?scenario=empty`                                                                                                                               |
+| Ошибка и повтор | `http://localhost:5173/?scenario=error-once`: первый запрос падает, «Повторить» загружает список                                                                      |
+| Детали          | Выберите обращение кликом или Enter: справа появятся ID, тема и статус. Выберите BAG-102 и переключитесь на «Новые»: детали очистятся, потому что записи нет в ответе |
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-]);
+Задержки имитации: «Все» 300 мс, «Новые» 800 мс, «В работе» 100 мс (`src/mocks/mock-claims-service.ts`).
+
+### Клавиатура
+
+| Клавиша                     | Действие                                                             |
+| --------------------------- | -------------------------------------------------------------------- |
+| Tab / Shift+Tab             | Фильтры → список → (кнопка «Повторить» при ошибке)                   |
+| Enter / Space на фильтре    | Применить фильтр                                                     |
+| ↑ / ↓ / Home / End в списке | Перемещение по обращениям (один Tab-стоп на список, roving tabindex) |
+| Enter / Space в списке      | Выбрать обращение и показать детали                                  |
+
+Фокус виден на всех интерактивных элементах (`:focus-visible`).
+
+## Архитектура
+
 ```
+e2e/                      # e2e-тесты
+src/
+  app/                    # корень приложения, создание сервиса
+  mocks/                  # имитация сервиса: данные, задержки, сценарии
+  modules/claims/
+    api/                  # контракт ClaimsService
+    model/                # типы и подписи статусов/фильтров
+    hooks/use-claims.ts   # загрузка, фильтр, выбор, повтор
+    components/           # страница, фильтры, список, детали, статус
+  shared/ui/              # Button
+  styles/                 # сброс стандартных браузерных стилей, глобальные стили
+  test/                   # setup для unit и интеграционных тестов
+```
+
+Сервис передаётся в `ClaimsPage` пропcом (dependency injection): модуль знает только интерфейс `ClaimsService`, а тесты подставляют свои реализации без глобальных моков.
+
+## Решения
+
+### Защита от устаревших ответов
+
+Каждый запрос получает свой `AbortController`. При смене фильтра или повторе эффект `useClaims` выполняет cleanup и вызывает `abort()`. Обработчики успеха и ошибки проверяют `signal.aborted` и игнорируют ответ отменённого запроса. Это работает, даже если сервис не умеет отменять запросы: тесты используют фейковый сервис, который `signal` игнорирует и реально присылает опоздавший успех или ошибку.
+
+Тесты: `claims-page.test.tsx` — запоздавший успех, запоздавшая ошибка, повтор после ошибки по текущему фильтру, пустая выдача, выбор с клавиатуры и очистка деталей; `e2e/claims.spec.ts` — сценарий «Новые» → «В работе» в браузере.
+
+### Список и детали при переходах
+
+- **Загрузка** (смена фильтра, повтор): показывается индикатор, список и детали скрыты. Фильтры остаются доступны: новый клик отменяет текущий запрос.
+- **Успех**: список в порядке ответа. Если выбранная запись есть в ответе, детали остаются; если нет — выбор сбрасывается.
+- **Пусто**: сообщение «Обращений нет».
+- **Ошибка**: сообщение и кнопка «Повторить», которая повторяет запрос по текущему фильтру. Выбор сохраняется и вернётся, если запись будет в успешном ответе.
+
+### Компромисс
+
+Во время загрузки экран не показывает старый список: оператор на долю секунды теряет контекст, зато никогда не видит данные, не соответствующие выбранному фильтру.
+
+Состояние загрузки написано своим хуком, чтобы показать механику явно. В реальном проекте взял бы TanStack Query / RTK Query: есть кеш, инвалидация и отмена.
+
+## Что можно улучшить
+
+- Переносить фокус после «Повторить» (кнопка исчезает, фокус уходит на `body`).
+- Хранить фильтр и выбранное обращение в URL.
+- Фейковые таймеры в тестах гонок (сейчас реальные, ~2 с).
+- Показ старого списка с пометкой «обновляется».
